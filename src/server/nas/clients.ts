@@ -57,7 +57,7 @@ export function extractQbSidCookie(headers: Headers): string | undefined {
   const rawCookies = typeof headers.getSetCookie === "function" ? headers.getSetCookie() : [];
   const single = headers.get("set-cookie");
   const allCookies = rawCookies.length ? rawCookies : single ? [single] : [];
-  return allCookies.map((c) => c.split(";")[0] ?? "").find((c) => /^(?:QBT_)?SID\d*=/i.test(c));
+  return allCookies.map((c) => c.split(";")[0] ?? "").find((c) => /^(?:QBT_)?SID\w*=/i.test(c));
 }
 
 let qbSession: { key: string; cookie: string } | null = null;
