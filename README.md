@@ -14,6 +14,7 @@
 
   <p>
     <a href="https://github.com/ZiChuanLan/freebie-radar/releases"><img src="https://img.shields.io/github/v/tag/ZiChuanLan/freebie-radar?label=release&color=2563eb" alt="Release" /></a>
+    <a href="https://github.com/1292917512/freebie-radar"><img src="https://img.shields.io/badge/fork%20branch-NAS%20Hub-8b5cf6?logo=github" alt="Fork branch" /></a>
     <a href="https://hub.docker.com/r/zichuanlan/freebie-radar"><img src="https://img.shields.io/docker/pulls/zichuanlan/freebie-radar?logo=docker&logoColor=white" alt="Docker Pulls" /></a>
     <a href="https://hub.docker.com/r/zichuanlan/freebie-radar"><img src="https://img.shields.io/docker/image-size/zichuanlan/freebie-radar/latest?logo=docker&logoColor=white&label=image" alt="Image Size" /></a>
     <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.5-339933?logo=nodedotjs&logoColor=white" alt="Node.js" />
@@ -31,7 +32,56 @@
 
 > 在线演示：<https://radar.zichuanlan.top> · 文档站：<https://zichuanlan.github.io/freebie-radar/>
 
+> **关于本仓库（`1292917512` 定制分支）**：本仓库基于上游 [ZiChuanLan/freebie-radar](https://github.com/ZiChuanLan/freebie-radar) 持续维护，**主体仍是「资源雷达」项目本身**（完整保留上游多源采集、AI 二审、频道分流、外部检索等全部能力，并跟踪合并上游正式版本更新）。在此之上，针对家庭 NAS 环境新增了一个可选的 **「NAS 中枢」** 扩展模块，把网盘搜索、下载器与影视订阅串成闭环。定制实现细节见 [NAS_HUB.md](NAS_HUB.md)。
+
 ---
+
+## 本分支扩展：NAS 中枢（内网服务整合）
+
+在原项目「发现福利 / 资讯 / 资源」的基础上，把家里 NAS 上的 **PanSou、qBittorrent、MoviePilot、OpenList** 接进同一个工作台（侧栏一级入口「NAS 中枢」，未配置内网服务地址时不影响任何原功能）：
+
+| 子模块 | 能力 |
+|---|---|
+| **服务总览** | 四个内网服务实时健康与负载、qBittorrent 下载进度动态、NAS 常用服务快捷入口汇总 |
+| **网盘搜索** | 直接内嵌调用自建 PanSou 检索（内网直连不绕代理，支持网盘类型筛选、提取码一键复制、磁力一键推送到 qBittorrent） |
+| **订阅搜盘（关键词自动搜盘入库）** | 内置 `nas-pansou` 采集源：定时按订阅关键词搜盘 → 去重与时效过滤 → 走原项目 **AI 二审** → 自动归入「网盘/网课」频道（AI 判拒的自动隔离）。网页上可增删关键词、选盘型、调间隔、立即搜一轮 |
+| **影视订阅** | 调用 MoviePilot 搜索电影/剧集元数据，一键订阅（支持选季）并自动交给下载器，查看当前订阅与手动刷新搜种 |
+| **BT 下载** | 磁力 / 种子链接批量推送 qBittorrent（兼容 5.x JSON 响应），支持分类选择与实时进度 |
+| **NAS 文件** | 通过 OpenList API 在线浏览网盘挂载目录 |
+
+另外在每条资讯/福利的详情抽屉底部增加了 **「网盘搜一下」「影视订阅」** 按钮，刷到资源资讯可一键带标题去搜网盘或订阅影视。
+
+| NAS 中枢总览 | 内嵌网盘搜索 |
+| :---: | :---: |
+| ![NAS 中枢总览](docs/nas-hub-overview.png) | ![内嵌网盘搜索](docs/nas-hub-pansou.png) |
+
+| PanSou 订阅内容进入「网盘/网课」频道 |
+| :---: |
+| ![PanSou 订阅入库](docs/nas-hub-pan-feed.png) |
+
+### 本分支构建与 NAS 配置
+
+本分支不发布 Docker Hub 公共镜像，直接从本仓库源码构建即可：
+
+```bash
+git clone https://github.com/1292917512/freebie-radar.git && cd freebie-radar
+docker build -t freebie-radar:nas-hub .
+```
+
+内网服务连接默认读取环境变量（也可部署后在网页「NAS 中枢 → 服务连接设置」里填写，密码/Token 只落本地数据目录，不会回显明文）：
+
+| 变量 | 说明（默认值供参考，按你的内网改） |
+|---|---|
+| `NAS_PANSOU_URL` | PanSou 内网地址（默认 `http://192.168.1.2:9880`） |
+| `NAS_QB_URL` / `NAS_QB_USERNAME` / `NAS_QB_PASSWORD` | qBittorrent 地址与登录账号密码（用于磁力推送与状态展示） |
+| `NAS_MP_URL` / `NAS_MP_TOKEN` | MoviePilot 地址与 `API_TOKEN`（用于搜片与订阅） |
+| `NAS_OPENLIST_URL` / `NAS_OPENLIST_TOKEN` | OpenList 地址与 API Token（用于文件浏览） |
+
+> 安全约定：所有凭据通过部署环境 `.env` 或网页后台保存，仓库内不含任何内网密码。拉取上游更新与回滚说明见 [NAS_HUB.md](NAS_HUB.md) 与 `deploy/nas/`。
+
+---
+
+## 界面预览
 
 ## 界面预览
 
