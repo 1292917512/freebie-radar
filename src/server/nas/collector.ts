@@ -12,6 +12,7 @@ import { pansouProvider } from "../external/pansou.ts";
 import type { ExternalHit } from "../external/types.ts";
 import { run } from "../db.ts";
 import type { Collector, RawItem } from "../collectors/types.ts";
+import { effectivePansouUrl } from "./pansou-embedded.ts"; // [nas-hub]
 import { getNasSettings } from "./settings.ts";
 
 export const NAS_PANSOU_SOURCE_ID = "nas-pansou";
@@ -185,7 +186,7 @@ export const nasPanSouCollector: Collector = {
   },
   async collect(ctx) {
     const s = getNasSettings();
-    const baseUrl = String(ctx.config.baseUrl ?? "").trim().replace(/\/+$/, "") || s.pansouUrl;
+    const baseUrl = effectivePansouUrl(String(ctx.config.baseUrl ?? "").trim().replace(/\/+$/, "") || s.pansouUrl); // [nas-hub] 内嵌开启时统一走本地回环
     const keywords = parseKeywordList(ctx.config.keywords, 20);
     const cloudTypes = ctx.config.cloudTypes !== undefined ? parseCloudTypes(ctx.config.cloudTypes) : [...DEFAULT_CLOUD_TYPES];
     const perType = Math.min(Math.max(Number(ctx.config.perType ?? 3) || 3, 1), 10);

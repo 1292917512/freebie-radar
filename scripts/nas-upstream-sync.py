@@ -79,6 +79,14 @@ def cmd_prepare(tag: str) -> None:
     tarball = os.path.join(tempfile.gettempdir(), f"fr-src-{tag}.tar.gz")
     with open(tarball, "wb") as f:
         subprocess.run(["git", "archive", "--format=tar", "HEAD"], cwd=str(REPO), stdout=f, check=True)
+    # [nas-hub] 内嵌 PanSou 二进制与前端不入 git，但需随源码包分发到 NAS 构建上下文（若有本地 vendor 物料）
+    vendor_bin = REPO / "vendor" / "pansou" / "pansou"
+    vendor_dist = REPO / "vendor" / "pansou" / "frontend" / "dist"
+    with tarfile.open(tarball, "a") as tf:
+        if vendor_bin.is_file():
+            tf.add(str(vendor_bin), arcname="vendor/pansou/pansou")
+        if vendor_dist.is_dir():
+            tf.add(str(vendor_dist), arcname="vendor/pansou/frontend/dist")
     # 转成 tar.gz
     import gzip, shutil
     raw_tar = tarball + ".raw"
@@ -87,7 +95,17 @@ def cmd_prepare(tag: str) -> None:
         shutil.copyfileobj(fi, fo)
     os.remove(raw_tar)
 
-    print(json.dumps({"ok": True, "merged": merged, "tag": tag, "commit": run(["git", "rev-parse", "HEAD"]), "tarball": tarball}, ensure_ascii=False))
+    print(json.dumps({
+        "ok": True, "merged": merged, "tag": tag, "commit": run(["git", "rev-parse", "HEAD"]), "tarball": tarball,
+        "vendorBundledInTarball": vendor_bin.is_file(),
+        "deployNotes": (
+            "PanSou 已内嵌在雷达单容器内一体运行（无独立 pansou 容器/镜像，主人 20:44 明确要求不留尾巴）。"
+            "在 NAS 解压源码到 build-src 时【禁止 rm -rf 整个 build-src 后丢失 vendor/pansou】："
+            "若 tarball 未含二进制（vendorBundledInTarball=false），务必先备份并保留 build-src/vendor/pansou/pansou 与 build-src/vendor/pansou/frontend/dist 到新目录后再构建。"
+            "NAS docker-compose.yml 必须保留端口映射 9880:9880 与 mem_limit: 384m；.env 保留 PANSOU_EMBEDDED=1、PANSOU_COMPAT_PORT=9880、PANSOU_INTERNAL_PORT=18888，NAS_PANSOU_URL 保持 http://192.168.1.2:9880（内嵌时代码自动优先走 127.0.0.1:18888）。"
+            "验收须包含：无 token GET /api/nas/overview 返回 200 且 pansou embedded=true；http://192.168.1.2:9880/api/health 与 / 均 200。"
+        )
+    }, ensure_ascii=False))
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

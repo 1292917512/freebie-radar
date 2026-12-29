@@ -34,7 +34,10 @@ COPY src/server ./src/server
 COPY src/shared ./src/shared
 COPY tsconfig.json ./
 RUN mkdir -p /data
-EXPOSE 8788
+# [nas-hub] 可选内嵌 PanSou（vendor/pansou/ 目录随仓库存在；二进制由 scripts/prepare-pansou-vendor.sh 准备，不入 git）
+COPY vendor/pansou/ /opt/pansou/
+RUN if [ -f /opt/pansou/pansou ]; then chmod +x /opt/pansou/pansou; fi
+EXPOSE 8788 9880
 VOLUME ["/data"]
 # start-period 与 docker-compose.yml 对齐 30s：启动期要跑迁移 + 聚类缓存预热（2 核约 1.4s，
 # 到第一次 200 实测 8–9s），10s 只剩一口气；裸 docker run 时同样需要这段余量。

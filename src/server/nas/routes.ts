@@ -11,6 +11,7 @@ import { directHttp } from "./clients.ts";
 import { ensureSources, runSource, resetSourceBackoff } from "../collectors/index.ts";
 import { reconcileSourceCategory } from "../source-settings.ts";
 import { buildServiceLinks, getNasSettings, publicNasSettings, saveNasSettings } from "./settings.ts";
+import { effectivePansouUrl, startEmbeddedPanSou } from "./pansou-embedded.ts"; // [nas-hub]
 import {
   mpAddSubscribe,
   mpOverview,
@@ -102,11 +103,15 @@ function normalizePanSouItems(): number {
 let collectInFlight = false;
 
 export function registerNasRoutes(app: Hono): void {
+  startEmbeddedPanSou(); // [nas-hub] 若镜像内置 PanSou 二进制则启动子进程与 9880 兼容口
+  // [nas-hub] 内网免密双挂载：/api/nas/* 命中 manifest public 规则免密码；/api/admin/nas/* 仅作旧地址兼容
+  const bases = ["/api/nas", "/api/admin/nas"];
   try { ensureNasPanSouSource(); normalizePanSouItems(); } catch { /* DB 未就绪时由后续接口按需自愈 */ }
   // 定时采集走上游 cron 不经过本路由，每 60s 做一次轻量幂等状态对齐（仅 1 条 WHERE source_id 命中索引的 UPDATE）
   const timer = setInterval(() => { normalizePanSouItems(); }, 60_000);
   if (typeof timer.unref === "function") timer.unref();
-  app.get("/api/admin/nas/overview", async (c) => {
+  for (const base of bases) {
+  app.get(`${base}/overview`, async (c) => {
     const wrap = async <T>(fn: () => Promise<T>) => {
       try { return { ok: true as const, data: await fn() }; }
       catch (err) { return { ok: false as const, error: errMsg(err) }; }
@@ -127,9 +132,9 @@ export function registerNasRoutes(app: Hono): void {
     });
   });
 
-  app.get("/api/admin/nas/settings", (c) => c.json({ settings: publicNasSettings(getNasSettings()), links: buildServiceLinks(getNasSettings()) }));
+  app.get(`${base}/settings`, (c) => c.json({ settings: publicNasSettings(getNasSettings()), links: buildServiceLinks(getNasSettings()) }));
 
-  app.put("/api/admin/nas/settings", async (c) => {
+  app.put(`${base}/settings`, async (c) => {
     try {
       const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
       saveNasSettings(body);
@@ -139,12 +144,12 @@ export function registerNasRoutes(app: Hono): void {
     }
   });
 
-  app.get("/api/admin/nas/pansou-subscriptions", (c) => {
+  app.get(`${base}/pansou-subscriptions`, (c) => {
     try { return c.json(readPanSouSource()); }
     catch (err) { return c.json({ error: errMsg(err) }, 500); }
   });
 
-  app.put("/api/admin/nas/pansou-subscriptions", async (c) => {
+  app.put(`${base}/pansou-subscriptions`, async (c) => {
     try {
       ensureSources();
       const row = get<{ config: string; enabled: number; interval_sec: number }>("SELECT config, enabled, interval_sec FROM sources WHERE id = ?", NAS_PANSOU_SOURCE_ID);
@@ -188,7 +193,7 @@ export function registerNasRoutes(app: Hono): void {
     }
   });
 
-  app.post("/api/admin/nas/pansou-collect", async (c) => {
+  app.post(`${base}/pansou-collect`, async (c) => {
     if (collectInFlight) return c.json({ error: "正在搜盘采集，请稍候再看结果" }, 409);
     collectInFlight = true;
     try {
@@ -209,7 +214,7 @@ export function registerNasRoutes(app: Hono): void {
   });
 
 
-  app.get("/api/admin/nas/pansou/search", async (c) => {
+  app.get(`${base}/pansou/search`, async (c) => {
     try {
       const q = (c.req.query("q") || "").trim().slice(0, 80);
       if (!q) return c.json({ hits: [], elapsedMs: 0 });
@@ -220,7 +225,7 @@ export function registerNasRoutes(app: Hono): void {
         return c.json({ hits: cached.hits, elapsedMs: 0, cached: true });
       }
       const started = Date.now();
-      const baseUrl = String(getNasSettings().pansouUrl || "").replace(/\/+$/, "");
+      const baseUrl = effectivePansouUrl(getNasSettings().pansouUrl);
       const http = directHttp(25_000);
       const hits = await pansouProvider.search({
         query: q,
@@ -240,12 +245,12 @@ export function registerNasRoutes(app: Hono): void {
     }
   });
 
-  app.get("/api/admin/nas/qbittorrent/overview", async (c) => {
+  app.get(`${base}/qbittorrent/overview`, async (c) => {
     try { return c.json(await qbOverview()); }
     catch (err) { return c.json({ error: errMsg(err) }, errStatus(err)); }
   });
 
-  app.post("/api/admin/nas/qbittorrent/add", async (c) => {
+  app.post(`${base}/qbittorrent/add`, async (c) => {
     try {
       const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
       return c.json(await qbAddTorrents(body));
@@ -254,7 +259,7 @@ export function registerNasRoutes(app: Hono): void {
     }
   });
 
-  app.get("/api/admin/nas/moviepilot/search", async (c) => {
+  app.get(`${base}/moviepilot/search`, async (c) => {
     try {
       const q = c.req.query("q") ?? "";
       if (!q.trim()) return c.json({ results: [] });
@@ -264,12 +269,12 @@ export function registerNasRoutes(app: Hono): void {
     }
   });
 
-  app.get("/api/admin/nas/moviepilot/subscribes", async (c) => {
+  app.get(`${base}/moviepilot/subscribes`, async (c) => {
     try { return c.json({ subscribes: await mpSubscribes() }); }
     catch (err) { return c.json({ error: errMsg(err) }, errStatus(err)); }
   });
 
-  app.post("/api/admin/nas/moviepilot/subscribe", async (c) => {
+  app.post(`${base}/moviepilot/subscribe`, async (c) => {
     try {
       const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
       return c.json(await mpAddSubscribe(body));
@@ -278,13 +283,14 @@ export function registerNasRoutes(app: Hono): void {
     }
   });
 
-  app.post("/api/admin/nas/moviepilot/refresh", async (c) => {
+  app.post(`${base}/moviepilot/refresh`, async (c) => {
     try { return c.json(await mpRefreshSubscribes()); }
     catch (err) { return c.json({ error: errMsg(err) }, errStatus(err)); }
   });
 
-  app.get("/api/admin/nas/openlist/list", async (c) => {
+  app.get(`${base}/openlist/list`, async (c) => {
     try { return c.json(await openlistList(c.req.query("path") || "/")); }
     catch (err) { return c.json({ error: errMsg(err) }, errStatus(err)); }
   });
+  }
 }

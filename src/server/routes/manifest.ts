@@ -40,6 +40,7 @@ export const PUBLIC_GET_ITEMS_RE = /^\/api\/items\/\d+(?:\/related)?$/;
 export const PUBLIC_GET_DIGESTS_RE = /^\/api\/digests\/\d{4}-\d{2}-\d{2}(?:~\d{2}-\d{2})?$/;
 
 export const ROUTE_MANIFEST: readonly RouteRule[] = [
+  { class: "public", match: /^\/api\/nas(?:\/|$)/, loginWallExempt: true, note: "NAS 中枢（fork 定制）：内网服务免密直连" }, // [nas-hub]
   // ---- 1. 自带凭据通道（登录墙之前放行，handler 内校验）----
   { class: "public", match: /^\/api\/ingest(?:\/|$)/, loginWallExempt: true, note: "采集回传：INGEST_TOKEN 在 handler 内校验（POST /api/ingest、/api/ingest/failed、GET /api/ingest/keywords）" },
   { class: "bot", match: /^\/api\/bot\//, loginWallExempt: true, note: "个人 Bot 通道：bot token 在 handler 内 authenticateBot() 校验" },

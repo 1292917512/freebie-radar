@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Cloud, Copy, Download, ExternalLink, Film, Folder, FolderOpen, HardDrive,
-  Loader2, Lock, Plus, RefreshCw, Search, Server, Settings2, Trash2, Zap,
+  Loader2, Plus, RefreshCw, Search, Server, Settings2, Trash2, Zap,
 } from "lucide-react";
 import { t } from "../../lib/i18n.ts";
-import { ADMIN_AUTH_EVENT, setToken, verifyToken } from "../../lib/auth.ts";
 import { consumeNasIntent, writeNasIntent, NAS_INTENT_EVENT, type NasSubTab } from "./intent.ts";
 
 type OverviewData = {
   services: {
-    pansou: { ok: boolean; error?: string; data?: { channels?: number; plugins?: number; status?: string } };
+    pansou: { ok: boolean; error?: string; data?: { channels?: number; plugins?: number; status?: string; embedded?: boolean } };
     qbittorrent: { ok: boolean; error?: string; data?: QbOverview };
     moviepilot: { ok: boolean; error?: string; data?: { subscribeCount?: number; subscribes?: MpSub[] } };
     openlist: { ok: boolean; error?: string; data?: { rootEntries?: number; sampleDirs?: string[] } };
@@ -87,7 +86,7 @@ const SUB_NAV: { key: NasSubTab; label: string; icon: typeof Server }[] = [
   { key: "files", label: "NAS 文件", icon: Folder },
 ];
 
-export function NasHubPanel({ adminReady, onRequestAdmin, onOpenChannel, notify }: {
+export function NasHubPanel({ onOpenChannel, notify }: {
   adminReady: boolean;
   onRequestAdmin: () => void;
   onOpenChannel: (preset: string) => void;
@@ -96,9 +95,6 @@ export function NasHubPanel({ adminReady, onRequestAdmin, onOpenChannel, notify 
   const [sub, setSub] = useState<NasSubTab>("overview");
   const [pansouInitQ, setPansouInitQ] = useState("");
   const [movieInitQ, setMovieInitQ] = useState("");
-  const [unlockPw, setUnlockPw] = useState("");
-  const [unlockBusy, setUnlockBusy] = useState(false);
-  const [unlockErr, setUnlockErr] = useState("");
 
   const applyIntent = useCallback(() => {
     const it = consumeNasIntent();
@@ -117,22 +113,6 @@ export function NasHubPanel({ adminReady, onRequestAdmin, onOpenChannel, notify 
     return () => window.removeEventListener(NAS_INTENT_EVENT, h);
   }, [applyIntent]);
 
-  async function doUnlock(e: React.FormEvent) {
-    e.preventDefault();
-    if (!unlockPw.trim() || unlockBusy) return;
-    setUnlockBusy(true); setUnlockErr("");
-    try {
-      const ok = await verifyToken(unlockPw.trim());
-      if (!ok) { setUnlockErr("管理密码不正确"); return; }
-      setToken(unlockPw.trim());
-      setUnlockPw("");
-      window.dispatchEvent(new Event(ADMIN_AUTH_EVENT));
-      notify("已解锁 NAS 中枢");
-    } finally {
-      setUnlockBusy(false);
-    }
-  }
-
   return (
     <div className="mx-auto max-w-[1160px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -144,11 +124,9 @@ export function NasHubPanel({ adminReady, onRequestAdmin, onOpenChannel, notify 
             {t("串起咱家 NAS 的 PanSou、qBittorrent、MoviePilot、OpenList：搜资源 → 入库 → 一键下载 / 影视订阅 / 浏览网盘文件。")}
           </p>
         </div>
-        {adminReady && (
-          <button type="button" onClick={() => setSub("settings")} className={btnSoft("border-ink-200 bg-surface text-ink-600")}>
-            <Settings2 size={13} /> 服务连接设置
-          </button>
-        )}
+        <button type="button" onClick={() => setSub("settings")} className={btnSoft("border-ink-200 bg-surface text-ink-600")}>
+          <Settings2 size={13} /> 服务连接设置
+        </button>
       </div>
 
       <div className="subnav-tabs no-scrollbar overflow-x-auto" role="tablist" aria-label={t("NAS 中枢子导航")}>
@@ -166,30 +144,7 @@ export function NasHubPanel({ adminReady, onRequestAdmin, onOpenChannel, notify 
         ))}
       </div>
 
-      {!adminReady ? (
-        <section className="panel mx-auto max-w-md space-y-4 p-6">
-          <div className="flex items-center gap-2 text-[14px] font-semibold text-ink-950">
-            <Lock size={16} className="text-accent" /> 解锁后使用 NAS 中枢
-          </div>
-          <p className="text-[12px] leading-relaxed text-ink-500">
-            这里包含内网盘搜、磁力推送下载和影视订阅等管理操作，输入管理密码（ADMIN_TOKEN）即可直接进入，无需跳转页面。
-          </p>
-          <form onSubmit={doUnlock} className="flex gap-2">
-            <input
-              type="password"
-              value={unlockPw}
-              onChange={(e) => setUnlockPw(e.target.value)}
-              placeholder="输入管理密码"
-              className={inputCls + " flex-1"}
-            />
-            <button type="submit" className={btnPrimary()} disabled={unlockBusy || !unlockPw.trim()}>
-              {unlockBusy ? <Loader2 size={14} className="animate-spin" /> : null} 解锁
-            </button>
-          </form>
-          {unlockErr && <p className="text-[12px] text-alert">{unlockErr}</p>}
-          <button type="button" onClick={onRequestAdmin} className="text-[12px] text-ink-500 underline hover:text-accent">或前往管理后台解锁</button>
-        </section>
-      ) : sub === "overview" ? (
+      {sub === "overview" ? (
         <OverviewSection onGo={(s) => setSub(s)} />
       ) : sub === "pansou" ? (
         <PanSouSearchSection initialQuery={pansouInitQ} notify={notify} />
@@ -216,7 +171,7 @@ function OverviewSection({ onGo }: { onGo: (s: NasSubTab) => void }) {
 
   const load = useCallback(async () => {
     setLoading(true); setErr("");
-    try { setData(await api<OverviewData>("/api/admin/nas/overview")); }
+    try { setData(await api<OverviewData>("/api/nas/overview")); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     finally { setLoading(false); }
   }, []);
@@ -242,7 +197,10 @@ function OverviewSection({ onGo }: { onGo: (s: NasSubTab) => void }) {
             <StatusDot ok={Boolean(s?.pansou.ok)} />
           </div>
           {s?.pansou.ok ? (
-            <p className="text-[12px] text-ink-600">{s.pansou.data?.channels ?? 0} 个频道 · {s.pansou.data?.plugins ?? 0} 个插件</p>
+            <>
+              <p className="text-[12px] text-ink-600">{s.pansou.data?.channels ?? 0} 个频道 · {s.pansou.data?.plugins ?? 0} 个插件</p>
+              {s.pansou.data?.embedded && <span className="inline-flex w-fit items-center rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600">已内嵌于雷达容器 · 单容器一体运行</span>}
+            </>
           ) : <p className="text-[12px] text-alert">{s?.pansou.error || "检测中…"}</p>}
           <div className="mt-auto pt-1">
             <button type="button" onClick={() => onGo("pansou")} className={btnSoft()}>立即搜盘</button>
@@ -387,7 +345,7 @@ function PanSouSearchSection({ initialQuery, notify }: { initialQuery: string; n
     setLoading(true); setErr(""); setQuery(clean);
     try {
       const res = await api<{ hits: PanHit[]; elapsedMs: number; error?: string }>(
-        `/api/admin/nas/pansou/search?q=${encodeURIComponent(clean)}${force ? "&refresh=1" : ""}`,
+        `/api/nas/pansou/search?q=${encodeURIComponent(clean)}${force ? "&refresh=1" : ""}`,
       );
       if (res.error) setErr(res.error);
       setHits(res.hits || []);
@@ -414,7 +372,7 @@ function PanSouSearchSection({ initialQuery, notify }: { initialQuery: string; n
   async function pushMagnet(hit: PanHit) {
     setSending(hit.url);
     try {
-      const res = await api<{ ok: boolean; message: string }>("/api/admin/nas/qbittorrent/add", "POST", { urls: hit.url });
+      const res = await api<{ ok: boolean; message: string }>("/api/nas/qbittorrent/add", "POST", { urls: hit.url });
       notify(res.message);
     } catch (e) {
       notify(e instanceof Error ? e.message : String(e));
@@ -516,7 +474,7 @@ function PanSouSubsSection({ onOpenChannel, notify }: { onOpenChannel: (preset: 
   const [err, setErr] = useState("");
 
   const load = useCallback(async () => {
-    try { setCfg(await api<PanSouSubConfig>("/api/admin/nas/pansou-subscriptions")); setErr(""); }
+    try { setCfg(await api<PanSouSubConfig>("/api/nas/pansou-subscriptions")); setErr(""); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -524,7 +482,7 @@ function PanSouSubsSection({ onOpenChannel, notify }: { onOpenChannel: (preset: 
   async function save(patch: Record<string, unknown>, tip?: string) {
     setBusy(true); setErr("");
     try {
-      setCfg(await api<PanSouSubConfig>("/api/admin/nas/pansou-subscriptions", "PUT", patch));
+      setCfg(await api<PanSouSubConfig>("/api/nas/pansou-subscriptions", "PUT", patch));
       if (tip) notify(tip);
     } catch (e) { notify(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
@@ -543,7 +501,7 @@ function PanSouSubsSection({ onOpenChannel, notify }: { onOpenChannel: (preset: 
   async function collectNow() {
     setCollecting(true);
     try {
-      const res = await api<{ ok: boolean; summary: { fetched: number; inserted: number; skipped: number; error?: string | null }; subscriptions: PanSouSubConfig }>("/api/admin/nas/pansou-collect", "POST", {});
+      const res = await api<{ ok: boolean; summary: { fetched: number; inserted: number; skipped: number; error?: string | null }; subscriptions: PanSouSubConfig }>("/api/nas/pansou-collect", "POST", {});
       setCfg(res.subscriptions);
       notify(res.ok ? `搜盘完成：抓取 ${res.summary.fetched} 条，新入库 ${res.summary.inserted} 条` : `搜盘异常：${res.summary.error || "见日志"}`);
     } catch (e) { notify(e instanceof Error ? e.message : String(e)); }
@@ -676,7 +634,7 @@ function MovieSection({ initialQuery, notify }: { initialQuery: string; notify: 
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadSubs = useCallback(async () => {
-    try { setSubs((await api<{ subscribes: MpSub[] }>("/api/admin/nas/moviepilot/subscribes")).subscribes || []); }
+    try { setSubs((await api<{ subscribes: MpSub[] }>("/api/nas/moviepilot/subscribes")).subscribes || []); }
     catch (e) { notify(e instanceof Error ? e.message : String(e)); }
   }, [notify]);
 
@@ -686,7 +644,7 @@ function MovieSection({ initialQuery, notify }: { initialQuery: string; notify: 
     if (!q.trim()) return;
     setLoading(true); setSearched(true);
     try {
-      const res = await api<{ results: MpSearchResult[] }>(`/api/admin/nas/moviepilot/search?q=${encodeURIComponent(q.trim())}`);
+      const res = await api<{ results: MpSearchResult[] }>(`/api/nas/moviepilot/search?q=${encodeURIComponent(q.trim())}`);
       setResults(res.results || []);
     } catch (e) { notify(e instanceof Error ? e.message : String(e)); setResults([]); }
     finally { setLoading(false); }
@@ -702,7 +660,7 @@ function MovieSection({ initialQuery, notify }: { initialQuery: string; notify: 
     setBusyId(key);
     try {
       const season = m.type === "电视剧" ? (seasonMap[key] ?? 1) : undefined;
-      const res = await api<{ ok: boolean; message: string }>("/api/admin/nas/moviepilot/subscribe", "POST", {
+      const res = await api<{ ok: boolean; message: string }>("/api/nas/moviepilot/subscribe", "POST", {
         name: m.title, year: m.year, type: m.type, tmdbid: m.tmdbId, season, mediaSource: m.mediaSource, mediaId: m.mediaId,
       });
       notify(`${m.title}：${res.message}`);
@@ -764,7 +722,7 @@ function MovieSection({ initialQuery, notify }: { initialQuery: string; notify: 
           <button
             type="button"
             onClick={async () => {
-              try { const r = await api<{ message: string }>("/api/admin/nas/moviepilot/refresh", "POST", {}); notify(r.message); }
+              try { const r = await api<{ message: string }>("/api/nas/moviepilot/refresh", "POST", {}); notify(r.message); }
               catch (e) { notify(e instanceof Error ? e.message : String(e)); }
             }}
             className={btnSoft()}
@@ -803,7 +761,7 @@ function BtSection({ notify }: { notify: (m: string) => void }) {
   const [qb, setQb] = useState<QbOverview | null>(null);
 
   const loadQb = useCallback(async () => {
-    try { setQb(await api<QbOverview>("/api/admin/nas/qbittorrent/overview")); }
+    try { setQb(await api<QbOverview>("/api/nas/qbittorrent/overview")); }
     catch { setQb(null); }
   }, []);
   useEffect(() => {
@@ -817,7 +775,7 @@ function BtSection({ notify }: { notify: (m: string) => void }) {
     if (!urls.trim() || busy) return;
     setBusy(true);
     try {
-      const res = await api<{ ok: boolean; message: string }>("/api/admin/nas/qbittorrent/add", "POST", { urls, category: cat, paused });
+      const res = await api<{ ok: boolean; message: string }>("/api/nas/qbittorrent/add", "POST", { urls, category: cat, paused });
       notify(res.message);
       if (res.ok) { setUrls(""); void loadQb(); }
     } catch (e) { notify(e instanceof Error ? e.message : String(e)); }
@@ -874,7 +832,7 @@ function FilesSection() {
 
   const load = useCallback(async (p: string) => {
     setLoading(true); setErr("");
-    try { setFiles((await api<{ files: FileEntry[] }>(`/api/admin/nas/openlist/list?path=${encodeURIComponent(p)}`)).files || []); setPath(p); }
+    try { setFiles((await api<{ files: FileEntry[] }>(`/api/nas/openlist/list?path=${encodeURIComponent(p)}`)).files || []); setPath(p); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     finally { setLoading(false); }
   }, []);
@@ -929,7 +887,7 @@ function SettingsSection({ notify }: { notify: (m: string) => void }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void api<{ settings: PublicSettings }>("/api/admin/nas/settings").then((r) => {
+    void api<{ settings: PublicSettings }>("/api/nas/settings").then((r) => {
       const s = r.settings;
       setForm((prev) => ({ ...prev, nasHost: s.nasHost, pansouUrl: s.pansouUrl, qbUrl: s.qbUrl, qbUsername: s.qbUsername, mpUrl: s.mpUrl, openlistUrl: s.openlistUrl }));
       setFlags({ hasQbPassword: s.hasQbPassword, hasMpToken: s.hasMpToken, hasOpenlistToken: s.hasOpenlistToken });
@@ -940,7 +898,7 @@ function SettingsSection({ notify }: { notify: (m: string) => void }) {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await api<{ settings: PublicSettings }>("/api/admin/nas/settings", "PUT", form);
+      const r = await api<{ settings: PublicSettings }>("/api/nas/settings", "PUT", form);
       notify("NAS 服务连接配置已保存");
       setFlags({ hasQbPassword: r.settings.hasQbPassword, hasMpToken: r.settings.hasMpToken, hasOpenlistToken: r.settings.hasOpenlistToken });
       setForm((prev) => ({ ...prev, qbPassword: "", mpToken: "", openlistToken: "" }));

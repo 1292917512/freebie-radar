@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { config } from "../config.ts";
+import { effectivePansouUrl, isEmbeddedPanSouEnabled } from "./pansou-embedded.ts"; // [nas-hub]
 
 export type NasHubSettings = {
   nasHost: string;
@@ -72,6 +73,7 @@ export function getNasSettings(): NasHubSettings {
   merged.mpToken = strOr(saved.mpToken, base.mpToken);
   merged.openlistToken = strOr(saved.openlistToken, base.openlistToken);
   if (merged.nasHost.endsWith("/")) merged.nasHost = merged.nasHost.replace(/\/+$/, "");
+  if (isEmbeddedPanSouEnabled()) merged.pansouUrl = effectivePansouUrl(merged.pansouUrl); // [nas-hub]
   cache = { value: merged, rawMtimeMs: mtime };
   return merged;
 }
@@ -132,7 +134,7 @@ export function publicNasSettings(s = getNasSettings()): Record<string, unknown>
 export function buildServiceLinks(s = getNasSettings()): { label: string; url: string; desc: string }[] {
   const h = s.nasHost;
   return [
-    { label: "PanSou 盘搜", url: s.pansouUrl, desc: "网盘聚合检索原站" },
+    { label: "PanSou 盘搜", url: `http://${h}:9880`, desc: isEmbeddedPanSouEnabled() ? "内嵌一体运行 · 兼容入口" : "网盘聚合检索原站" },
     { label: "qBittorrent", url: s.qbUrl, desc: "BT/磁力下载管理" },
     { label: "MoviePilot", url: s.mpUrl, desc: "影视订阅与媒体库" },
     { label: "OpenList", url: s.openlistUrl, desc: "网盘与本地文件挂载" },

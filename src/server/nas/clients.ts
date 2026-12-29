@@ -4,6 +4,7 @@
  */
 import { createHttp, type HttpClient } from "../http.ts";
 import { getNasSettings, type NasHubSettings } from "./settings.ts";
+import { effectivePansouUrl, isEmbeddedPanSouEnabled } from "./pansou-embedded.ts"; // [nas-hub]
 
 export function directHttp(timeoutMs = 12_000): HttpClient {
   return createHttp({ proxy: "", timeoutMs, gapMs: 0, disableCurl: true });
@@ -355,10 +356,11 @@ export async function openlistList(path = "/"): Promise<{ path: string; files: {
 export async function pansouHealth(): Promise<Record<string, unknown>> {
   const s = getNasSettings();
   const http = directHttp(8000);
-  const res = await http.raw(`${s.pansouUrl}/api/health`);
+  const base = effectivePansouUrl(s.pansouUrl); // [nas-hub]
+  const res = await http.raw(`${base}/api/health`);
   if (res.status >= 400) throw new Error(`PanSou HTTP ${res.status}`);
   const j = JSON.parse(res.body) as { status?: string; channels?: unknown; plugins?: unknown; auth_enabled?: boolean };
   const chCount = Array.isArray(j.channels) ? j.channels.length : Number(j.channels ?? 0) || 0;
   const plCount = Array.isArray(j.plugins) ? j.plugins.length : Number(j.plugins ?? 0) || 0;
-  return { ok: true, status: j.status ?? "ok", channels: chCount, plugins: plCount };
+  return { ok: true, status: j.status ?? "ok", channels: chCount, plugins: plCount, embedded: isEmbeddedPanSouEnabled(), url: base };
 }

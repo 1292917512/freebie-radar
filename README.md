@@ -38,12 +38,12 @@
 
 ## 本分支扩展：NAS 中枢（内网服务整合）
 
-在原项目「发现福利 / 资讯 / 资源」的基础上，把家里 NAS 上的 **PanSou、qBittorrent、MoviePilot、OpenList** 接进同一个工作台（侧栏一级入口「NAS 中枢」，未配置内网服务地址时不影响任何原功能）：
+在原项目「发现福利 / 资讯 / 资源」的基础上，把家里 NAS 上的 **PanSou、qBittorrent、MoviePilot、OpenList** 接进同一个工作台（侧栏一级入口「NAS 中枢」，**内网免密直连**，未配置内网服务地址时不影响任何原功能）。其中 **PanSou 支持内嵌进雷达同一容器运行**（内置进程守护与 9880 兼容入口，无需单独维护 `pansou` 容器，见 [NAS_HUB.md](NAS_HUB.md)）：
 
 | 子模块 | 能力 |
 |---|---|
 | **服务总览** | 四个内网服务实时健康与负载、qBittorrent 下载进度动态、NAS 常用服务快捷入口汇总 |
-| **网盘搜索** | 直接内嵌调用自建 PanSou 检索（内网直连不绕代理，支持网盘类型筛选、提取码一键复制、磁力一键推送到 qBittorrent） |
+| **网盘搜索** | 直接调用容器内嵌或外部 PanSou 检索（内网直连不绕代理，支持网盘类型筛选、提取码一键复制、磁力一键推送到 qBittorrent） |
 | **订阅搜盘（关键词自动搜盘入库）** | 内置 `nas-pansou` 采集源：定时按订阅关键词搜盘 → 去重与时效过滤 → 走原项目 **AI 二审** → 自动归入「网盘/网课」频道（AI 判拒的自动隔离）。网页上可增删关键词、选盘型、调间隔、立即搜一轮 |
 | **影视订阅** | 调用 MoviePilot 搜索电影/剧集元数据，一键订阅（支持选季）并自动交给下载器，查看当前订阅与手动刷新搜种 |
 | **BT 下载** | 磁力 / 种子链接批量推送 qBittorrent（兼容 5.x JSON 响应），支持分类选择与实时进度 |
@@ -72,7 +72,9 @@ docker build -t freebie-radar:nas-hub .
 
 | 变量 | 说明（默认值供参考，按你的内网改） |
 |---|---|
-| `NAS_PANSOU_URL` | PanSou 内网地址（默认 `http://192.168.1.2:9880`） |
+| `PANSOU_EMBEDDED` | 内嵌 PanSou 开关（默认 `1`；`vendor/pansou/` 有二进制时由雷达进程内守护运行，设 `0` 则使用外部 `NAS_PANSOU_URL`） |
+| `PANSOU_COMPAT_PORT` | 内嵌模式下对外兼容端口（默认 `9880`，反代原 PanSou API 并托管原网页；设 `0` 关闭） |
+| `NAS_PANSOU_URL` | 外部兜底 PanSou 地址（默认 `http://192.168.1.2:9880`；内嵌启用时雷达内部自动直连 `127.0.0.1:18888`） |
 | `NAS_QB_URL` / `NAS_QB_USERNAME` / `NAS_QB_PASSWORD` | qBittorrent 地址与登录账号密码（用于磁力推送与状态展示） |
 | `NAS_MP_URL` / `NAS_MP_TOKEN` | MoviePilot 地址与 `API_TOKEN`（用于搜片与订阅） |
 | `NAS_OPENLIST_URL` / `NAS_OPENLIST_TOKEN` | OpenList 地址与 API Token（用于文件浏览） |

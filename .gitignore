@@ -39,3 +39,7 @@ app/android/key.properties
 
 # release 签名材料放在仓库根下的 .app-keys/（radar-release.jks + credentials.txt），绝不入库
 /.app-keys/
+
+# [nas-hub] 内嵌 PanSou 二进制与提取的前端不入库（脚本生成）
+vendor/pansou/pansou
+vendor/pansou/frontend/
