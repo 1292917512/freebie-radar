@@ -154,6 +154,18 @@ export function roundRobinInterleave<T>(buckets: T[][], cap: number): T[] {
   return out;
 }
 
+/** 长关键词带空格在 PanSou 可能触发严格全词匹配导致 0 结果，生成无空格降级词与核心首词候选 */
+export function buildFallbackQueries(keyword: string): string[] {
+  const k = keyword.trim();
+  if (!/\s/.test(k)) return [];
+  const compact = k.replace(/\s+/g, "");
+  const first = k.split(/\s+/)[0] ?? "";
+  const out: string[] = [];
+  if (compact && compact.length <= 30 && compact.toLowerCase() !== k.toLowerCase()) out.push(compact);
+  if (first && first.length >= 2 && first.toLowerCase() !== compact.toLowerCase()) out.push(first);
+  return out;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -165,7 +177,7 @@ export const nasPanSouCollector: Collector = {
     enabled: true,
     config: {
       baseUrl: "",
-      keywords: ["4K 原盘 电影", "无损音乐 FLAC", "夸克 软件", "Switch 游戏"],
+      keywords: ["葬送的芙莉莲", "Switch游戏", "FLAC无损", "Python教程"],
       cloudTypes: [...DEFAULT_CLOUD_TYPES],
       perType: 3,
       maxAgeDays: 14,
@@ -193,23 +205,34 @@ export const nasPanSouCollector: Collector = {
       const kw = keywords[i]!;
       if (i > 0) await sleep(400); // 给 PanSou 留喘息，避免多关键词并发冲击上游 TG/插件
       try {
-        const hits = await pansouProvider.search({
-          query: kw,
+        const runQuery = async (q: string) => pansouProvider.search({
+          query: q,
           limit: 500,
           config: { baseUrl, perType },
           timeoutMs: 25_000,
           http: direct,
           log: ctx.log,
         });
-        const items: RawItem[] = [];
-        for (const h of hits) {
-          const driveKey = detectDriveKey(h.url, h.summary);
-          if (!cloudTypes.includes(driveKey)) continue;
-          if (!isWithinMaxAge(h.publishedAt, maxAgeDays)) continue;
-          const dedupKey = driveKey + "|" + (h.url.startsWith("magnet:") || h.url.startsWith("ed2k:") ? h.url : h.url.split("?")[0]);
-          if (seenUrl.has(dedupKey)) continue;
-          seenUrl.add(dedupKey);
-          items.push(externalHitToRawItem(h, kw));
+        const toItems = (rawHits: ExternalHit[]): RawItem[] => {
+          const acc: RawItem[] = [];
+          for (const h of rawHits) {
+            const driveKey = detectDriveKey(h.url, h.summary);
+            if (!cloudTypes.includes(driveKey)) continue;
+            if (!isWithinMaxAge(h.publishedAt, maxAgeDays)) continue;
+            const dedupKey = driveKey + "|" + (h.url.startsWith("magnet:") || h.url.startsWith("ed2k:") ? h.url : h.url.split("?")[0]);
+            if (seenUrl.has(dedupKey)) continue;
+            seenUrl.add(dedupKey);
+            acc.push(externalHitToRawItem(h, kw));
+          }
+          return acc;
+        };
+        let items = toItems(await runQuery(kw));
+        if (!items.length) {
+          for (const fq of buildFallbackQueries(kw)) {
+            await sleep(300);
+            items = toItems(await runQuery(fq));
+            if (items.length) { ctx.log(`关键词「${kw}」原词无结果，降级词「${fq}」命中 ${items.length} 条`); break; }
+          }
         }
         buckets.push(items);
         ctx.log(`关键词「${kw}」命中筛选后 ${items.length} 条`);
@@ -242,7 +265,7 @@ export function ensureNasPanSouSource(): void {
     "NAS PanSou · 关键词订阅搜盘",
     JSON.stringify({
       baseUrl: "",
-      keywords: ["4K 原盘 电影", "无损音乐 FLAC", "夸克 软件", "Switch 游戏"],
+      keywords: ["葬送的芙莉莲", "Switch游戏", "FLAC无损", "Python教程"],
       cloudTypes: [...DEFAULT_CLOUD_TYPES],
       perType: 3,
       maxAgeDays: 14,

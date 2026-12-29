@@ -7,9 +7,10 @@ process.env.NODE_ENV = "test";
 const {
   parseKeywordList, parseCloudTypes, detectDriveKey, cleanExtractCode,
   publishedTimeMs, isWithinMaxAge, externalHitToRawItem, roundRobinInterleave,
+  buildFallbackQueries,
 } = await import("../src/server/nas/collector.ts");
 
-const { parseDownloadUrls, buildMultipart } = await import("../src/server/nas/clients.ts");
+const { parseDownloadUrls, buildMultipart, extractQbSidCookie } = await import("../src/server/nas/clients.ts");
 const { publicNasSettings } = await import("../src/server/nas/settings.ts");
 const { cleanSearchTitle, cleanMovieTitle } = await import("../src/web/src/components/nas/intent.ts");
 
@@ -107,4 +108,18 @@ test("publicNasSettings 不泄露任何密码或 Token 明文", () => {
 test("cleanSearchTitle / cleanMovieTitle 清洗标题噪音", () => {
   assert.equal(cleanSearchTitle("【夸克】某游戏 [本体] 中文版"), "某游戏 [本体] 中文版");
   assert.ok(cleanMovieTitle("葬送的芙莉莲（2023）第一季 全集").includes("葬送的芙莉莲"));
+});
+
+test("extractQbSidCookie 兼容 QBT_SID_8899 与经典 SID", () => {
+  const h1 = new Headers(); h1.append("set-cookie", "QBT_SID_8899=token123; HttpOnly; path=/");
+  assert.equal(extractQbSidCookie(h1), "QBT_SID_8899=token123");
+  const h2 = new Headers(); h2.append("set-cookie", "SID=abc456; HttpOnly");
+  assert.equal(extractQbSidCookie(h2), "SID=abc456");
+  const h3 = new Headers(); h3.append("set-cookie", "other=zzz; Path=/");
+  assert.equal(extractQbSidCookie(h3), undefined);
+});
+
+test("buildFallbackQueries 为带空格无结果词生成降级候选", () => {
+  assert.deepEqual(buildFallbackQueries("Switch 游戏"), ["Switch游戏", "Switch"]);
+  assert.deepEqual(buildFallbackQueries("三体"), []);
 });

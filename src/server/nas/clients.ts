@@ -52,6 +52,14 @@ export type QbTorrentBrief = {
   savePath: string;
 };
 
+/** 兼容 qBittorrent 经典 SID 与新版带端口 Cookie 名（如 QBT_SID_8899） */
+export function extractQbSidCookie(headers: Headers): string | undefined {
+  const rawCookies = typeof headers.getSetCookie === "function" ? headers.getSetCookie() : [];
+  const single = headers.get("set-cookie");
+  const allCookies = rawCookies.length ? rawCookies : single ? [single] : [];
+  return allCookies.map((c) => c.split(";")[0] ?? "").find((c) => /^(?:QBT_)?SID\d*=/i.test(c));
+}
+
 let qbSession: { key: string; cookie: string } | null = null;
 
 function qbKey(s: NasHubSettings): string {
@@ -67,10 +75,7 @@ async function qbLogin(s: NasHubSettings): Promise<string> {
     headers: { "content-type": "application/x-www-form-urlencoded", referer: s.qbUrl + "/" },
     body,
   });
-  const rawCookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
-  const single = res.headers.get("set-cookie");
-  const allCookies = rawCookies.length ? rawCookies : single ? [single] : [];
-  const pair = allCookies.map((c) => c.split(";")[0] ?? "").find((c) => c.startsWith("SID="));
+  const pair = extractQbSidCookie(res.headers);
   if ((res.status === 200 || res.status === 204) && pair && !res.body.includes("Fails")) {
     qbSession = { key: qbKey(s), cookie: pair };
     return pair;
