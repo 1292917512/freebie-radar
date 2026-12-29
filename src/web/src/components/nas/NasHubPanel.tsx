@@ -643,7 +643,7 @@ function PanSouSubsSection({ onOpenChannel, notify }: { onOpenChannel: (preset: 
         {err && <p className="text-[12px] text-alert">{err}</p>}
         {cfg && (
           <div className="space-y-2 text-[12px] text-ink-600">
-            <div className="flex justify-between"><span>最近采集</span><span className="font-mono">{cfg.source.lastRunAt ? cfg.source.lastRunAt.replace("T", " ").slice(0, 19) : "尚未运行"}</span></div>
+            <div className="flex justify-between"><span>最近采集</span><span className="font-mono">{cfg.source.lastRunAt ? new Date(cfg.source.lastRunAt).toLocaleString("zh-CN", { hour12: false }) : "尚未运行"}</span></div>
             <div className="flex justify-between"><span>最近状态</span><span>{cfg.source.lastStatus || "—"}</span></div>
             {cfg.source.lastError && <p className="rounded bg-alert-subtle p-2 text-[11px] text-alert">{cfg.source.lastError}</p>}
           </div>
