@@ -10,7 +10,8 @@ import { createHash } from "node:crypto";
 import { createHttp } from "../http.ts";
 import { pansouProvider } from "../external/pansou.ts";
 import type { ExternalHit } from "../external/types.ts";
-import type { Collector, RawItem, SourceSeed } from "../collectors/types.ts";
+import { run } from "../db.ts";
+import type { Collector, RawItem } from "../collectors/types.ts";
 import { getNasSettings } from "./settings.ts";
 
 export const NAS_PANSOU_SOURCE_ID = "nas-pansou";
@@ -228,14 +229,18 @@ export const nasPanSouCollector: Collector = {
 
 export const nasCollectors: Collector[] = [nasPanSouCollector];
 
-export const nasSeeds: SourceSeed[] = [
-  {
-    id: NAS_PANSOU_SOURCE_ID,
-    name: "NAS PanSou · 关键词订阅搜盘",
-    kind: "nas-pansou",
-    enabled: true,
-    intervalSec: 3600,
-    config: {
+/**
+ * 自愈插入默认订阅源（仅当不存在时）。
+ * 刻意不塞进上游 SEEDS 数组：既不改变上游 SEEDS.length 基线断言，也避免 ensureSources 的种子指纹机制覆盖用户在页面改过的配置。
+ */
+export function ensureNasPanSouSource(): void {
+  run(
+    `INSERT INTO sources (id, name, kind, enabled, config, interval_sec, created_at)
+     SELECT ?, ?, 'nas-pansou', 1, ?, 3600, ?
+     WHERE NOT EXISTS (SELECT 1 FROM sources WHERE id = ?)`,
+    NAS_PANSOU_SOURCE_ID,
+    "NAS PanSou · 关键词订阅搜盘",
+    JSON.stringify({
       baseUrl: "",
       keywords: ["4K 原盘 电影", "无损音乐 FLAC", "夸克 软件", "Switch 游戏"],
       cloudTypes: [...DEFAULT_CLOUD_TYPES],
@@ -244,6 +249,8 @@ export const nasSeeds: SourceSeed[] = [
       fixedCategory: "pan",
       kindHint: "info",
       categoryHint: "pan",
-    },
-  },
-];
+    }),
+    new Date().toISOString(),
+    NAS_PANSOU_SOURCE_ID,
+  );
+}

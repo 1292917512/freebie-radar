@@ -23,6 +23,7 @@ import {
   qbOverview,
 } from "./clients.ts";
 import {
+  ensureNasPanSouSource,
   ALLOWED_CLOUD_TYPES,
   DEFAULT_CLOUD_TYPES,
   NAS_PANSOU_SOURCE_ID,
@@ -51,7 +52,7 @@ type SourceRowLite = {
 };
 
 function readPanSouSource() {
-  ensureSources();
+  ensureNasPanSouSource();
   const row = get<SourceRowLite>("SELECT id, name, enabled, interval_sec, config, last_run_at, last_status, last_error FROM sources WHERE id = ?", NAS_PANSOU_SOURCE_ID);
   if (!row) throw new Error("PanSou 订阅源尚未初始化");
   let cfg: Record<string, unknown> = {};
@@ -80,6 +81,7 @@ const pansouSearchCache = new Map<string, { ts: number; hits: ExternalHit[] }>()
 let collectInFlight = false;
 
 export function registerNasRoutes(app: Hono): void {
+  try { ensureNasPanSouSource(); } catch { /* DB 未就绪时由后续接口按需自愈 */ }
   app.get("/api/admin/nas/overview", async (c) => {
     const wrap = async <T>(fn: () => Promise<T>) => {
       try { return { ok: true as const, data: await fn() }; }

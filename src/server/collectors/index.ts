@@ -44,7 +44,7 @@ import { weiboCollector } from "./weibo.ts";
 import { itadCollector } from "./itad.ts";
 import { smzdmDealsCollector } from "./smzdm.ts";
 import type { Collector, RawItem, SourceSeed } from "./types.ts";
-import { nasCollectors, nasSeeds } from "../nas/collector.ts"; // [nas-hub]
+import { nasCollectors } from "../nas/collector.ts"; // [nas-hub]
 import { getSourceHints, applyManualClassification } from "../source-settings.ts";
 import { categoryForSource } from "../../shared/source-classification.ts";
 import { isSharedResource } from "../enrich/evidence.ts";
@@ -361,7 +361,6 @@ export const SEEDS: SourceSeed[] = [
   { id: "rss-supabase-blog", name: "Supabase 官方博客", kind: "rss", enabled: false, intervalSec: 3600, config: { kindHint: "info", categoryHint: "cloud", feeds: [{ id: "supabase-blog", url: "https://supabase.com/rss.xml", limit: 20, kindHint: "info", categoryHint: "cloud" }] } },
 
   { id: "tg-channels", name: "Telegram 羊毛频道", kind: "telegram", enabled: false, config: { channels: [] } },
-  ...nasSeeds, // [nas-hub]
 ];
 export const BACKOFF_THRESHOLD_FAILS = 3;
 export const MAX_BACKOFF_SEC = 24 * 3600;
