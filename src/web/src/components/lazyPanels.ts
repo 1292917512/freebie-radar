@@ -14,3 +14,4 @@ export const ChannelsPanel = lazy(async () => ({ default: (await import("./Chann
 export const PreferencesPanel = lazy(async () => ({ default: (await import("./PreferencesPanel.tsx")).PreferencesPanel }));
 export const MePanel = lazy(async () => ({ default: (await import("./MePanel.tsx")).MePanel }));
 export const AdminOverview = lazy(async () => ({ default: (await import("./AdminOverview.tsx")).AdminOverview }));
+export const NasHubPanel = lazy(async () => ({ default: (await import("./nas/NasHubPanel.tsx")).NasHubPanel })); // [nas-hub]

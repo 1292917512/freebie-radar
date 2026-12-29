@@ -8,6 +8,7 @@ import { registerAdminRoutes } from "./admin.ts";
 import { registerBotRoutes } from "./bot.ts";
 import { registerRssRoutes } from "./rss.ts";
 import { registerExternalRoutes } from "./external.ts";
+import { registerNasRoutes } from "../nas/routes.ts"; // [nas-hub]
 
 export * from "./shared.ts";
 
@@ -124,6 +125,7 @@ export function registerApi(app: Hono, options: { upgradeWebSocket?: UpgradeWebS
   registerAdminRoutes(app);
   registerRssRoutes(app);
   registerExternalRoutes(app);
+  registerNasRoutes(app); // [nas-hub] 挂在 /api/admin/nas/*，由 admin 鉴权兜底
   registerBotRoutes(app);
 
   // App 长连接：只有传入了 WebSocket 适配器才挂载（index.ts 传，纯 HTTP 测试不传）。

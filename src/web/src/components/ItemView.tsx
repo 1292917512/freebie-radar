@@ -22,6 +22,7 @@ import { ItemClassificationEditor, type ClassificationPatch } from "./ItemClassi
 import { t } from "../lib/i18n.ts";
 import { CategoryGlyph } from "./CategoryGlyph.tsx";
 import { Dialog } from "./Dialog.tsx";
+import { cleanMovieTitle, cleanSearchTitle, writeNasIntent } from "./nas/intent.ts"; // [nas-hub]
 import { useNow } from "../lib/clock.ts";
 
 /** 相对时间：订阅共享时钟，只有这一小块每 30 秒重渲染。 */
@@ -1161,6 +1162,25 @@ export function ItemDetailDrawer({
                 title={t("单纯不想看，不进屏蔽词")}
               >
                 <EyeOff size={14} /> {t("关闭")}
+              </button>
+            </div>
+            {/* [nas-hub] NAS 服务联动：一键盘搜 / 影视订阅 */}
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => writeNasIntent({ sub: "pansou", q: cleanSearchTitle(item.title) })}
+                className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-brand-border bg-brand-subtle/70 px-2 text-[12px] font-medium text-accent transition-colors hover:bg-brand-subtle"
+                title={t("在 NAS 中枢里用 PanSou 搜这个标题的网盘资源")}
+              >
+                {t("网盘搜一下")}
+              </button>
+              <button
+                type="button"
+                onClick={() => writeNasIntent({ sub: "movie", q: cleanMovieTitle(item.title) })}
+                className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-ink-200 bg-surface px-2 text-[12px] font-medium text-ink-700 transition-colors hover:border-brand-border hover:text-accent"
+                title={t("去 NAS 中枢的 MoviePilot 搜这部电影/剧集并订阅追剧")}
+              >
+                {t("影视订阅")}
               </button>
             </div>
             {/* 下层：唯一主操作，通栏渐变按钮（任何宽度都独占整行，不被辅助按钮挤压） */}

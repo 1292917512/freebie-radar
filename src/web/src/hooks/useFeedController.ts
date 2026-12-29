@@ -4,6 +4,7 @@ import {
   Flame,
   Globe,
   Radar,
+  Server,
   Shield,
   User,
 } from "lucide-react";
@@ -1222,6 +1223,7 @@ export function useFeedController() {
     { key: "feed", label: t("资源流"), icon: Activity },
     { key: "hot", label: t("热点·精选"), icon: Flame, match: isHighlightTab },
     { key: "search", label: t("外部检索"), icon: Globe },
+    { key: "nas", label: t("NAS 中枢"), icon: Server }, // [nas-hub]
   ];
 
   // 全量页签表：用于顶栏面包屑与命令面板
@@ -1230,6 +1232,7 @@ export function useFeedController() {
     { key: "hot", label: t("今日热点"), icon: Flame },
     { key: "digest", label: t("每日精选"), icon: Radar },
     { key: "search", label: t("外部检索"), icon: Globe },
+    { key: "nas", label: t("NAS 中枢"), icon: Server }, // [nas-hub]
     { key: "me", label: t("个人中心"), icon: User },
     ...(adminReady ? ADMIN_ENTRIES.map((entry) => ({
       ...entry,

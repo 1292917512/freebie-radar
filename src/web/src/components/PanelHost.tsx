@@ -1,6 +1,6 @@
 import { Flame, Radar } from "lucide-react";
 import { SearchPage } from "./SearchPage.tsx";
-import { AiPanel, BotAccessPanel, ChannelsPanel, DigestPanel, HotPanel, MePanel, OpsPanel, PushPanel, RulesPanel, SiteAdminPanel } from "./lazyPanels.ts";
+import { AiPanel, BotAccessPanel, ChannelsPanel, DigestPanel, HotPanel, MePanel, NasHubPanel, OpsPanel, PushPanel, RulesPanel, SiteAdminPanel } from "./lazyPanels.ts"; // [nas-hub]
 import { adminAuthHeaders } from "../lib/auth.ts";
 import { t } from "../lib/i18n.ts";
 import { isHighlightTab } from "../lib/navigation.ts";
@@ -15,6 +15,14 @@ export function PanelHost({ controller }: { controller: FeedController }) {
   const { tab, meSection, handleMeSection, channels, defaultChannels, channelsVersion, channelsConfigError, channelsStatus, detail, setDetail, setQuickBlock, adminReady, reloadChannels, boot, bootData, me, presets, isPublicSite, guestHidden, setAuthOpen, setAuthHash, personalSuspended, canLike, search, source, categories, sort, preset, searchSeed, notify, copyCode, resolveChannelKey, stats, items, effectiveScope, rulesBase, pushBase, canConfigure, configScopeKey, subs, sources, runs, blockRules, digests, hotHours, setHotHours, hotScope, setHotScope, hot, push, ai, pushLogs, configurationError, configurationLoading, pushPreview, setPushPreview, pickedDate, setPickedDate, digestDetail, blockedPreview, setBlockedPreview, setDetailNonce, overlayEpoch, detailPersonalSuffix, patch, addRule, addSubscription, removeSubscription, refreshAll, handleTab, handleChannelsSaved, query } = controller;
   return (
     <>
+          {tab === "nas" && ( // [nas-hub]
+            <NasHubPanel
+              adminReady={adminReady}
+              onRequestAdmin={() => handleTab("admin")}
+              onOpenChannel={(presetKey) => handleTab("feed", { ...DEFAULT_FEED_STATE, preset: resolveChannelKey(presetKey) })}
+              notify={notify}
+            />
+          )}
           {tab === "search" && (
             <SearchPage
               key={`${searchSeed.q}|${searchSeed.sources.join(",")}`}
