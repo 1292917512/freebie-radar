@@ -78,10 +78,34 @@ function readPanSouSource() {
 
 const pansouSearchCache = new Map<string, { ts: number; hits: ExternalHit[] }>();
 
+/**
+ * PanSou 网盘分享是「资源信息」而非「限时白嫖促销」，但 AI 二审常把免费网盘分享判为 kind=freebie，
+ * 上游对缺福利证据的 freebie 会放进 review 待复核区，导致 pan（网盘/网课）频道默认列表看不到。
+ * 这里对【AI 明确判保留 ai_keep=1】的本源条目统一归为 kind='info' + category='pan' 并激活展示；
+ * AI 判拒绝（ai_keep=0）或屏蔽/人工关闭（status='ignored'）的一概不动。
+ */
+function normalizePanSouItems(): number {
+  try {
+    const r = run(
+      `UPDATE items
+         SET status = CASE WHEN status = 'review' THEN 'active' ELSE status END,
+             kind = 'info'
+       WHERE source_id = ? AND ai_keep = 1 AND status IN ('active', 'review') AND kind = 'freebie'`,
+      NAS_PANSOU_SOURCE_ID,
+    );
+    return Number(r.changes) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 let collectInFlight = false;
 
 export function registerNasRoutes(app: Hono): void {
-  try { ensureNasPanSouSource(); } catch { /* DB 未就绪时由后续接口按需自愈 */ }
+  try { ensureNasPanSouSource(); normalizePanSouItems(); } catch { /* DB 未就绪时由后续接口按需自愈 */ }
+  // 定时采集走上游 cron 不经过本路由，每 60s 做一次轻量幂等状态对齐（仅 1 条 WHERE source_id 命中索引的 UPDATE）
+  const timer = setInterval(() => { normalizePanSouItems(); }, 60_000);
+  if (typeof timer.unref === "function") timer.unref();
   app.get("/api/admin/nas/overview", async (c) => {
     const wrap = async <T>(fn: () => Promise<T>) => {
       try { return { ok: true as const, data: await fn() }; }
@@ -170,6 +194,12 @@ export function registerNasRoutes(app: Hono): void {
     try {
       ensureSources();
       const summary = await runSource(NAS_PANSOU_SOURCE_ID, { maxItems: 200 });
+      normalizePanSouItems();
+      // AI 异步补审落库后再对齐一次（最多延迟 45 秒内两次兜底）
+      for (const delayMs of [12_000, 35_000]) {
+        const t = setTimeout(() => { normalizePanSouItems(); }, delayMs);
+        if (typeof t.unref === "function") t.unref();
+      }
       return c.json({ ok: summary.status !== "failed", summary, subscriptions: readPanSouSource() });
     } catch (err) {
       return c.json({ error: errMsg(err) }, 500);

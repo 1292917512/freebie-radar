@@ -10,7 +10,7 @@ const {
   buildFallbackQueries,
 } = await import("../src/server/nas/collector.ts");
 
-const { parseDownloadUrls, buildMultipart, extractQbSidCookie } = await import("../src/server/nas/clients.ts");
+const { parseDownloadUrls, buildMultipart, extractQbSidCookie, parseQbAddResponse } = await import("../src/server/nas/clients.ts");
 const { publicNasSettings } = await import("../src/server/nas/settings.ts");
 const { cleanSearchTitle, cleanMovieTitle } = await import("../src/web/src/components/nas/intent.ts");
 
@@ -122,4 +122,11 @@ test("extractQbSidCookie 兼容 QBT_SID_8899 与经典 SID", () => {
 test("buildFallbackQueries 为带空格无结果词生成降级候选", () => {
   assert.deepEqual(buildFallbackQueries("Switch 游戏"), ["Switch游戏", "Switch"]);
   assert.deepEqual(buildFallbackQueries("三体"), []);
+});
+
+test("parseQbAddResponse 兼容 5.3 JSON 与经典 Ok. 文本", () => {
+  assert.equal(parseQbAddResponse("Ok.", 1).ok, true);
+  const r = parseQbAddResponse('{"added_torrent_ids":["abc"],"failure_count":0,"pending_count":0,"success_count":1}', 1);
+  assert.equal(r.ok, true);
+  assert.equal(parseQbAddResponse("Fails.", 1).ok, false);
 });

@@ -151,6 +151,24 @@ export async function qbOverview(): Promise<Record<string, unknown>> {
   };
 }
 
+/** 兼容 qBittorrent 新版 JSON 响应与老版纯文本 Ok. */
+export function parseQbAddResponse(body: string, count: number): { ok: boolean; message: string; count: number } {
+  const t = body.trim();
+  if (t === "Ok.") return { ok: true, message: `已推送 ${count} 条到 qBittorrent`, count };
+  try {
+    const j = JSON.parse(t) as { success_count?: number; failure_count?: number; pending_count?: number };
+    const okCount = Number(j.success_count ?? 0) || 0;
+    const failCount = Number(j.failure_count ?? 0) || 0;
+    if (okCount > 0 && failCount === 0) {
+      return { ok: true, message: `已成功添加 ${okCount} 条下载任务到 qBittorrent`, count: okCount };
+    }
+    if (okCount > 0) {
+      return { ok: true, message: `已添加 ${okCount} 条（另有 ${failCount} 条失败，可能已存在或链接无效）`, count: okCount };
+    }
+  } catch { /* fall through */ }
+  return { ok: false, message: `qBittorrent 返回：${safeText(body, 120)}（可能是重复种子或链接无效）`, count };
+}
+
 export async function qbAddTorrents(input: { urls?: unknown; category?: unknown; savePath?: unknown; paused?: unknown }): Promise<{ ok: boolean; message: string; count: number }> {
   const urls = parseDownloadUrls(input.urls);
   if (!urls.length) throw new Error("请填写至少一条磁力链接（magnet:）或种子 http(s) 地址");
@@ -162,8 +180,7 @@ export async function qbAddTorrents(input: { urls?: unknown; category?: unknown;
   if (input.paused === true) fields.paused = "true";
   const mp = buildMultipart(fields);
   const body = await qbFetch("/api/v2/torrents/add", { method: "POST", body: mp.body, contentType: mp.contentType, timeoutMs: 25_000 });
-  const ok = body.trim() === "Ok.";
-  return { ok, message: ok ? `已推送 ${urls.length} 条到 qBittorrent` : `qBittorrent 返回：${safeText(body, 120)}（可能是重复种子或链接无效）`, count: urls.length };
+  return parseQbAddResponse(body, urls.length);
 }
 
 export type MpSearchResult = {
